@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Garage design</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="3D design of a 6 × 8 m steel garage in two heights, with every measurement of the steel frame. In English and Greek.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Γκαράζ 6 × 8 μ. / Garage 6 × 8 m">
+<meta property="og:description" content="Τρισδιάστατο σχέδιο με όλα τα μέτρα του σκελετού. 3D design with every measurement of the steel frame.">
+<meta property="og:url" content="https://lkallinos.github.io/garage/">
+<meta property="og:image" content="https://lkallinos.github.io/garage/preview.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 data-t="title">Garage 6 × 8 m</h1>
+  <div class="tabs" role="group" data-label="viewLabel">
+    <button type="button" data-mode="garage" data-t="garage">Garage</button>
+    <button type="button" data-mode="frame" data-t="frame">Steel frame</button>
+  </div>
+  <div class="lang" role="group" aria-label="Language, Γλώσσα">
+    <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+    <button type="button" data-lang="el" lang="el" aria-label="Ελληνικά">ΕΛ</button>
+  </div>
+</header>
+<main>
+  <section class="drawing" data-label="drawing">
+    <div class="views" role="group" data-label="lookFrom" id="views"></div>
+    <div class="zoom" id="zoom">
+      <button type="button" id="zoomIn" data-label="zoomIn"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+      <button type="button" id="zoomOut" data-label="zoomOut"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="model" tabindex="0" role="img"></canvas>
+      <canvas id="ink" aria-hidden="true"></canvas>
+      <div id="sheet" hidden></div>
+      <p class="message" id="message" role="status">Loading the model. Φόρτωση του μοντέλου.</p>
+      <div class="piece" id="piece" role="status" hidden></div>
+    </div>
+  </section>
+  <aside id="panel"></aside>
+</main>
+<noscript><p>This page needs JavaScript to show the 3D model. Η σελίδα χρειάζεται JavaScript για να δείξει το τρισδιάστατο μοντέλο.</p></noscript>
+<script src="vendor/three.bundle.js"></script>
+<script src="text.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
