@@ -54,7 +54,9 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0
 .piece { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); background: var(--paper); border: 1px solid var(--control); border-radius: 6px; padding: 10px 14px; }
 .piece strong { display: block; font-weight: 650; }
 .piece span { display: block; color: var(--soft); font-variant-numeric: tabular-nums; }
-.piece button { min-height: 44px; margin: 0 0 -10px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.piece div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.piece button { min-height: 44px; padding: 0 14px; border: 1px solid var(--control); border-radius: 6px; font-weight: 600; }
+.piece button:hover { background: var(--hover); }
 
 aside { border-left: 1px solid var(--line); overflow-y: auto; padding: 20px 20px 32px; display: grid; gap: 24px; align-content: start; }
 h2 { font-size: 17px; font-weight: 650; margin-bottom: 8px; }
@@ -62,7 +64,6 @@ h3 { font-size: 15px; font-weight: 650; margin: 18px 0 2px; }
 .note { color: var(--soft); max-width: 62ch; }
 .note + .note { margin-top: 6px; }
 .next { margin-top: 8px; }
-.draft { background: var(--hover); border-radius: 6px; padding: 12px 14px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pick { min-height: 44px; padding: 8px 12px; text-align: left; border: 1px solid var(--line); border-radius: 6px; line-height: 1.25; display: flex; align-items: center; }
 .pick:hover { background: var(--hover); border-color: var(--control); }
@@ -116,6 +117,7 @@ tr.on small { color: var(--on-mark); }
   .zoom { z-index: 1; top: auto; right: 8px; bottom: 8px; display: grid; border: 1px solid var(--control); border-radius: 6px; background: var(--paper); overflow: hidden; }
   .zoom button + button { border-top: 1px solid var(--line); }
   .piece { left: 8px; bottom: 8px; max-width: calc(100% - 70px); }
+  .piece.many span { display: none; }
   #sheet { padding: 12px; }
 }
 @media (max-height: 520px) and (min-width: 641px) {

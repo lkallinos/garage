@@ -16,7 +16,7 @@ const S = {
   lang: hash.includes("el") ? 1 : hash.includes("en") ? 0 : store.get() === "el" ? 1 : store.get() === "en" ? 0 : /^el/.test(navigator.language) ? 1 : 0,
   mode: hash.includes("frame") ? "frame" : "garage",
   frame: Math.min(9, Math.max(0, Number(hash.find((h) => /^\d$/.test(h)) || 0))),
-  view: "v3d", hidden: new Set(), removed: new Set(), dims: { garage: false, frame: true }, row: null, picked: null,
+  view: "v3d", hidden: new Set(), removed: new Set(), dims: { garage: false, frame: true }, row: null, picked: null, label: null, back: null,
 };
 const t = (key, vars = {}) => (TEXT[key] ? TEXT[key][S.lang] : key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 const num = (v) => String(v).replace(".", S.lang ? "," : ".");
@@ -69,6 +69,7 @@ function start3d() {
     return { p, mesh, edges, box: new THREE.Box3(g.boundingBox.min.clone().multiplyScalar(scale), g.boundingBox.max.clone().multiplyScalar(scale)) };
   }
 
+  let labels = []; // the numbers on the drawing: their boxes in pixels and their measurements
   let width = 1, height = 1, camera = persp, queued = false;
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; renderer.render(scene, camera); drawInk(); }); } };
   controls.addEventListener("change", draw);
@@ -85,7 +86,7 @@ function start3d() {
     if (S.mode === "garage") return S.hidden.has(p.l) ? "" : "solid";
     if (!p.f) return "";
     const f = S.frame;
-    if (f === 0) return "solid";
+    if (f === 0) return chosenLength() && p.len !== chosenLength() ? "ghost" : "solid";
     if ((f === 4 || f === 5) && !p.n.startsWith("right_")) return "";
     if (f === 7) return p.n.startsWith("door_ramp") || p.n.startsWith("door_steel.ramp_lug") ? "solid" : "";
     if (p.f === f) return "solid";
@@ -97,7 +98,7 @@ function start3d() {
     line.color.set(css.getPropertyValue("--edge").trim()); ghostLine.color.copy(line.color);
     sun.castShadow = S.mode === "garage"; ground.visible = S.mode === "garage";
     for (const q of pieces) {
-      const how = shown(q.p), on = S.picked === q.p.n || (S.row && S.row === cutKey(q.p)) || (S.row && S.row === "m12|" + q.p.k) || (S.mode === "frame" && S.frame === 8 && q.p.f === 8 && !S.row && !S.picked);
+      const how = shown(q.p), on = S.picked === q.p.n || (q.p.len && q.p.len === chosenLength()) || (S.row && S.row === cutKey(q.p)) || (S.row && S.row === "m12|" + q.p.k) || (S.mode === "frame" && S.frame === 8 && q.p.f === 8 && !S.row && !S.picked);
       q.mesh.visible = Boolean(how);
       q.mesh.material = on && how ? marked : how === "ghost" ? ghost : solid(q.p.c);
       q.edges.material = how === "ghost" && !on ? ghostLine : line;
@@ -107,14 +108,14 @@ function start3d() {
     draw();
   }
 
-  const currentDims = () => (S.dims[S.mode] ? G.dims[S.mode === "garage" ? "garage" : String(S.frame)] || [] : []);
+  const currentDims = () => (S.dims[S.mode] && !chosenLength() ? G.dims[S.mode === "garage" ? "garage" : String(S.frame)] || [] : []);
   const inDrawing = (d) => !d.table || (S.row && S.row === "dim|" + d.k);
 
   function fit() {
     const flat = S.view !== "v3d", dir = new THREE.Vector3(...(S.mode === "frame" && !flat && FRAME_3D[S.frame] || VIEWS[S.view])).normalize();
     const pts = [];
     for (const q of pieces) if (q.mesh.visible) for (let i = 0; i < 8; i++) pts.push(new THREE.Vector3(i & 1 ? q.box.max.x : q.box.min.x, i & 2 ? q.box.max.y : q.box.min.y, i & 4 ? q.box.max.z : q.box.min.z));
-    for (const d of currentDims()) if (d.b && !d.table) pts.push(new THREE.Vector3(...d.a).divideScalar(1000), new THREE.Vector3(...d.b).divideScalar(1000));
+    for (const d of currentDims()) if (!d.table) pts.push(new THREE.Vector3(...d.a).divideScalar(1000), new THREE.Vector3(...d.b).divideScalar(1000));
     if (!pts.length) { draw(); return; }
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 0, 1), dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right);
     const span = (axis) => { let a = Infinity, b = -Infinity; for (const p of pts) { const v = p.dot(axis); a = Math.min(a, v); b = Math.max(b, v); } return [a, b]; };
@@ -147,6 +148,7 @@ function start3d() {
     const c = ink.getContext("2d"), css = getComputedStyle(document.documentElement), color = (n) => css.getPropertyValue(n).trim();
     c.clearRect(0, 0, width, height);
     const px = (a) => { const v = new THREE.Vector3(a[0] / 1000, a[1] / 1000, a[2] / 1000).project(camera); return [(v.x + 1) * width / 2, (1 - v.y) * height / 2]; };
+    labels = [];
     const taken = [], free = (b) => taken.every((o) => b[0] > o[2] || b[2] < o[0] || b[1] > o[3] || b[3] < o[1]);
     c.font = "600 13px Commissioner, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.lineCap = "round";
     const label = (text, x, y, fill, ink2, must) => {
@@ -155,7 +157,7 @@ function start3d() {
       taken.push(b); c.fillStyle = fill; c.beginPath(); c.roundRect(b[0], b[1], w, h, 3); c.fill(); c.fillStyle = ink2; c.fillText(text, x, y + 0.5); return true;
     };
     const dims = currentDims().filter(inDrawing), on = (d) => S.row === "dim|" + d.k;
-    const lines = dims.filter((d) => d.b).map((d) => { const a = px(d.a), b = px(d.b); return { d, a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }; }).filter((q) => q.len > 6);
+    const lines = dims.map((d) => { const a = px(d.a), b = px(d.b); return { d, a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }; }).filter((q) => q.len > 6);
     lines.sort((p, q) => on(q.d) - on(p.d) || q.len - p.len);
     for (const { d, a, b, len } of lines) {
       const hot = on(d), nx = -(b[1] - a[1]) / len * 5, ny = (b[0] - a[0]) / len * 5;
@@ -173,15 +175,22 @@ function start3d() {
       for (const [style, w] of [[color("--on-mark"), 5], [color("--mark"), 2.5]]) { c.strokeStyle = style; c.lineWidth = w; c.beginPath(); c.arc(x, y, 8, 0, 7); c.stroke(); }
     }
     for (const { d, a, b } of lines) for (const k of [0.5, 0.36, 0.64, 0.22, 0.78])
-      if (label(S.mode === "garage" ? num(Math.round(valueOf(d) / 10)) : cm(valueOf(d)), a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, on(d) ? color("--mark") : color("--paper"), on(d) ? color("--on-mark") : color("--ink"))) break;
-    for (const d of dims) if ("cut" in d) { const [x, y] = px(d.a); const tag = width < 500 ? num(d.cut) + "°" : d.cut ? t("cut", { a: num(d.cut) }) : t("straight"); for (const dy of [0, -21, 21]) if (label(tag, x, y + dy, color("--mark"), color("--on-mark"))) break; }
+      if (label(S.mode === "garage" ? num(Math.round(valueOf(d) / 10)) : cm(valueOf(d)), a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, on(d) ? color("--mark") : color("--paper"), on(d) ? color("--on-mark") : color("--ink"))) { labels.push({ d, b: taken.at(-1) }); break; }
   }
 
   // ---------- pointer and keyboard ----------
   let down = null;
+  // The number under the pointer, or the nearest one within 10 pixels.
+  const labelAt = (e) => {
+    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const away = ({ b }) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
+    return labels.map((q) => [away(q), q.d]).filter((q) => q[0] <= 10).sort((p, q) => p[0] - q[0])[0]?.[1];
+  };
+  canvas.addEventListener("pointermove", (e) => { if (!e.buttons) canvas.style.cursor = labelAt(e) ? "pointer" : ""; });
   canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener("pointerup", (e) => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    const label = labelAt(e); if (label) { pickLabel(label); return; }
     const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
     const hits = ray.intersectObjects(pieces.filter((q) => q.mesh.visible && q.mesh.material !== ghost).map((q) => q.mesh), false);
@@ -209,7 +218,7 @@ function start3d() {
   new MutationObserver(() => G && update()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   document.fonts.ready.then(() => G && draw());
   resize();
-  return { setModel, update, fit, draw, zoom, state: () => ({ visible: pieces.filter((q) => q.mesh.visible).map((q) => q.p.n), camera, controls }) };
+  return { setModel, update, fit, draw, zoom, state: () => ({ visible: pieces.filter((q) => q.mesh.visible).map((q) => q.p.n), marked: pieces.filter((q) => q.mesh.visible && q.mesh.material === marked).map((q) => q.p.n), labels, camera, controls }) };
 }
 
 // ---------- plates for the laser shop, drawn flat ----------
@@ -276,7 +285,7 @@ const group = (list, key) => { const m = new Map(); for (const x of list) { cons
 
 function dimTable(f) {
   const show = f === "garage" ? (v) => num(Math.round(v / 10)) : cm;
-  const rows = group((G.dims[f] || []).filter((d) => d.b), (d) => d.k).map((ds) => {
+  const rows = group(G.dims[f] || [], (d) => d.k).map((ds) => {
     const vals = ds.map(valueOf), same = vals.every((v) => v === vals[0]);
     return { key: "dim|" + ds[0].k, name: dimName(ds[0].k), cells: [same ? show(vals[0]) : vals.map(show).join(S.lang ? " / " : ", ")] };
   });
@@ -300,12 +309,12 @@ function panel() {
     const list = LAYERS.map((l) => toggle(t("L_" + l), !S.hidden.has(l), (on) => { on ? S.hidden.delete(l) : S.hidden.add(l); S.picked = null; showPiece(); three?.update(); all.disabled = !S.hidden.size && !S.removed.size; }));
     const all = el("button", { type: "button", className: "all", disabled: !S.hidden.size && !S.removed.size }, t("showAll"));
     all.addEventListener("click", () => { S.hidden.clear(); S.removed.clear(); panel(); three?.update(); });
-    kids.push(section(t("showHide"), ...list, all), section(t("measurements"), dimSwitch(), note(t("inCm")), dimTable("garage")), section("", note(t("help"))), note(t("draft"), "draft"));
+    kids.push(section(t("showHide"), ...list, all), section(t("measurements"), dimSwitch(), note(t("inCm")), dimTable("garage")), section("", note(t("help"))));
   } else {
     const f = S.frame, mine = G.parts.filter((p) => (f ? p.f === f : p.f > 0 && p.f < 8));
     const picks = el("div", { className: "grid" });
     for (let i = 0; i < 10; i++) { const b = el("button", { type: "button", className: "pick" }, t("F" + i)); b.setAttribute("aria-pressed", i === f); b.dataset.frame = i; b.addEventListener("click", () => setFrame(i)); picks.append(b); }
-    kids.push(note(t("draft"), "draft"), section(t("whichPart"), picks));
+    kids.push(section(t("whichPart"), picks));
     const kg = Math.round(G.parts.filter((p) => p.f > 0 && p.f < 7).reduce((s, p) => s + (p.kg || 0), 0) / 10) * 10;
     kids.push(section(t("F" + f), note(frameNote(big(kg)))));
     if (f < 9) kids.push(section(t("measurements"), dimSwitch(), note(t("inCm")), dimTable(String(f))));
@@ -320,27 +329,66 @@ function panel() {
     if (plates.length) kids.push(section(t("plateList"), ...(f === 9 ? [] : [note(t("plateHelp"))]), table([t("piece"), t("size"), t("count")], plateRows(plates))));
     if (f === 8) kids.push(section(t("boltList"), table([t("piece"), t("length"), t("count")], group(mine, (p) => p.k).map((ps) => ({ key: "m12|" + ps[0].k, name: pieceName(ps[0]), cells: [cm(ps[0].m12), ps.length] })))));
   }
-  box.replaceChildren(...kids); box.scrollTop = keep;
+  box.replaceChildren(...kids); box.scrollTop = keep; if (S.row) markRows();
 }
 
 // ---------- actions ----------
+const sameLength = (mm) => G.parts.filter((p) => p.len === mm);
+const chosenLength = () => (S.row?.startsWith("len|") ? Number(S.row.slice(4)) : 0);
 function showPiece() {
-  const box = $("piece"), p = G.parts.find((q) => q.n === S.picked);
-  box.hidden = !p; if (!p) return;
-  const size = p.len ? `${sec(p.sec)}, ${t("length").toLowerCase()} ${cm(p.len)}` : p.sec ? sec(p.sec) : p.m12 ? `M12, ${t("length").toLowerCase()} ${cm(p.m12)}` : p.s.map(cm).join(" × ");
-  box.replaceChildren(el("strong", {}, pieceName(p)), el("span", {}, size + " " + t(p.sec && !p.len ? "mm" : "cm")));
-  if (p.saw) box.append(el("span", {}, t("cut", { a: num(p.saw) })));
-  if (S.mode === "garage") { const b = el("button", { type: "button" }, t("hidePiece")); b.addEventListener("click", () => { S.removed.add(p.n); S.picked = null; showPiece(); panel(); three.update(); $("model").focus({ preventScroll: true }); }); box.append(b); }
+  const box = $("piece"), mm = chosenLength(), lines = [], buttons = [];
+  const button = (text, run) => { const b = el("button", { type: "button" }, text); b.addEventListener("click", run); buttons.push(b); };
+  const allButton = (v, from) => { const n = sameLength(v).length; if (n >= from) button(t("showLength", { a: cm(v), n }), () => showLength(v)); };
+  let title = "";
+  if (mm) {
+    const list = sameLength(mm); title = t("lengthTitle", { a: cm(mm), n: list.length });
+    for (const ps of group(list, cutKey)) lines.push(`${pieceName(ps[0])}, ${sec(ps[0].sec)}: ${ps.length}`);
+    button(t("goBack"), goBack);
+  } else if (S.row?.startsWith("dim|")) {
+    const garage = S.mode === "garage", ds = S.label ? [S.label] : (G.dims[garage ? "garage" : S.frame] || []).filter((d) => "dim|" + d.k === S.row), vals = [...new Set(ds.map(valueOf))];
+    title = dimName(S.row.slice(4)); lines.push(vals.map((v) => (garage ? num(Math.round(v / 10)) : cm(v))).join(", ") + " " + t("cm"));
+    if (vals.length === 1) allButton(vals[0], 1);
+  } else {
+    const p = G.parts.find((q) => (S.picked ? q.n === S.picked : S.row && (cutKey(q) === S.row || "m12|" + q.k === S.row)));
+    if (p) {
+      title = pieceName(p);
+      lines.push((p.len ? `${sec(p.sec)}, ${t("length").toLowerCase()} ${cm(p.len)}` : p.sec ? sec(p.sec) : p.m12 ? `M12, ${t("length").toLowerCase()} ${cm(p.m12)}` : p.s.map(cm).join(" × ")) + " " + t(p.sec && !p.len ? "mm" : "cm"));
+      if (p.len) { lines.push(p.saw ? t("cut", { a: num(p.saw) }) : t("straight")); allButton(p.len, 2); }
+      if (S.mode === "garage") button(t("hidePiece"), () => { S.removed.add(p.n); S.picked = null; showPiece(); panel(); three.update(); $("model").focus({ preventScroll: true }); });
+    }
+  }
+  box.hidden = !title; box.className = mm ? "piece many" : "piece";
+  box.replaceChildren(el("strong", {}, title), ...lines.map((x) => el("span", {}, x)), ...(buttons.length ? [el("div", {}, ...buttons)] : []));
 }
-function pick(p) { S.picked = p ? p.n : null; S.row = null; markRows(); showPiece(); three.update(); }
-function markRows() { for (const tr of document.querySelectorAll("tr[data-row]")) { const on = tr.dataset.row === S.row; tr.className = on ? "on" : ""; tr.querySelector("button").setAttribute("aria-pressed", on); } }
+function showLength(mm) {
+  const here = S.mode === "frame" && S.frame === 0;
+  S.back = { mode: S.mode, frame: S.frame, view: S.view }; S.row = "len|" + mm; S.picked = S.label = null;
+  if (here) { markRows(); showPiece(); three?.update(); } else { S.mode = "frame"; S.frame = 0; S.view = FRAME_VIEW[0]; all(); markRows(); }
+  reveal(); $("piece").querySelector("button").focus({ preventScroll: true });
+}
+function goBack() {
+  const to = S.back, here = to.mode === "frame" && to.frame === 0;
+  clear();
+  if (here) { markRows(); showPiece(); three?.update(); } else { Object.assign(S, to); $("panel").scrollTop = 0; all(); }
+  $("model").focus({ preventScroll: true });
+}
+function clear() { S.row = S.picked = S.label = S.back = null; }
+// Scrolls the list to the first marked row, if it is out of sight.
+function reveal() {
+  const box = $("panel"), row = box.querySelector("tr.on"); if (!row) return;
+  const a = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+  if (a.top < b.top || a.bottom > b.bottom) box.scrollTop += a.top - b.top - b.height / 4;
+}
+function pick(p) { clear(); S.picked = p ? p.n : null; markRows(); showPiece(); three.update(); }
+function pickLabel(d) { const again = S.label === d; clear(); if (!again) { S.label = d; S.row = "dim|" + d.k; } markRows(); reveal(); showPiece(); three.update(); }
+function markRows() { for (const tr of document.querySelectorAll("tr[data-row]")) { const on = tr.dataset.row === S.row || (chosenLength() > 0 && Number(tr.dataset.row.split("|")[2]) === chosenLength()); tr.className = on ? "on" : ""; tr.querySelector("button").setAttribute("aria-pressed", on); } }
 function selectRow(key) {
-  S.row = S.row === key ? null : key; S.picked = null;
+  const again = S.row === key; clear(); if (!again) S.row = key;
   if (S.row?.startsWith("dim|") && !S.dims[S.mode]) { S.dims[S.mode] = true; panel(); }
   markRows(); showPiece(); three?.update();
 }
 function setView(v) { S.view = v; viewBar(); three?.fit(); }
-function setFrame(i) { S.frame = i; S.row = S.picked = null; S.view = FRAME_VIEW[i]; $("panel").scrollTop = 0; all(); $("panel").querySelector(`[data-frame="${i}"]`).focus({ preventScroll: true }); }
+function setFrame(i) { S.frame = i; clear(); S.view = FRAME_VIEW[i]; $("panel").scrollTop = 0; all(); $("panel").querySelector(`[data-frame="${i}"]`).focus({ preventScroll: true }); }
 function load() {
   message(t("loading"));
   const s = el("script", { src: "model.js" });
@@ -352,7 +400,7 @@ function message(text, retry) {
   const box = $("message"); box.hidden = !text; box.replaceChildren(text || "");
   if (retry) { const b = el("button", { type: "button", className: "all" }, t("retry")); b.addEventListener("click", retry); box.append(b); }
 }
-function setMode(m) { S.mode = m; S.row = S.picked = null; S.view = m === "frame" ? FRAME_VIEW[S.frame] : "v3d"; $("panel").scrollTop = 0; all(); }
+function setMode(m) { S.mode = m; clear(); S.view = m === "frame" ? FRAME_VIEW[S.frame] : "v3d"; $("panel").scrollTop = 0; all(); }
 function viewBar() {
   $("views").replaceChildren(...Object.keys(VIEWS).map((v) => { const b = el("button", { type: "button" }, t(v)); b.setAttribute("aria-pressed", v === S.view); b.addEventListener("click", () => { setView(v); $("views").querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); }); return b; }));
 }

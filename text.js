@@ -11,8 +11,7 @@ window.TEXT = {
   zoomIn: ["Zoom in", "Μεγέθυνση"], zoomOut: ["Zoom out", "Σμίκρυνση"],
   canvas: ["3D model of the garage. Drag to turn it, scroll or pinch to zoom.", "Τρισδιάστατο μοντέλο του γκαράζ. Σύρετε για περιστροφή, κάντε κύλιση ή τσίμπημα για ζουμ."],
   no3d: ["This browser can't show the 3D model. The measurements are still in the list.", "Αυτός ο browser δεν μπορεί να δείξει το μοντέλο. Τα μέτρα υπάρχουν στη λίστα."],
-  help: ["Drag to turn the model. Scroll or pinch to zoom. Tap a piece to see its size.", "Σύρετε για να γυρίσετε το μοντέλο. Κάντε κύλιση ή τσίμπημα για ζουμ. Πατήστε ένα κομμάτι για να δείτε το μέγεθός του."],
-  draft: ["This is a draft. A civil engineer must check it before anything is bought or cut.", "Αυτό είναι προσχέδιο. Πρέπει να το ελέγξει πολιτικός μηχανικός πριν αγοραστεί ή κοπεί οτιδήποτε."],
+  help: ["Drag to turn the model. Scroll or pinch to zoom. Tap a piece or a number to see more.", "Σύρετε για να γυρίσετε το μοντέλο. Κάντε κύλιση ή τσίμπημα για ζουμ. Πατήστε ένα κομμάτι ή έναν αριθμό για να δείτε περισσότερα."],
 
   loading: ["Loading the model.", "Φόρτωση του μοντέλου."],
   noModel: ["The model didn't load. Check your connection.", "Το μοντέλο δεν φορτώθηκε. Ελέγξτε τη σύνδεσή σας."],
@@ -23,6 +22,9 @@ window.TEXT = {
   measurements: ["Measurements", "Μέτρα"],
   showMeasurements: ["Show measurements on the model", "Εμφάνιση μέτρων στο μοντέλο"],
   inCm: ["In centimeters.", "Σε εκατοστά."], cm: ["cm", "εκ."], mm: ["mm", "χιλ."],
+  showLength: ["Show all {a} cm ({n})", "Δείτε όλα τα {a} εκ. ({n})"],
+  lengthTitle: ["{a} cm, {n} pieces", "{a} εκ., {n} τεμάχια"],
+  goBack: ["Go back", "Επιστροφή"],
   hidePiece: ["Remove this piece", "Αφαίρεση κομματιού"],
 
   L_roof: ["Roof", "Οροφή"],
