@@ -1,13 +1,12 @@
 (() => {
 const TEXT = window.TEXT;
-let G = null; // the model of the chosen height, from model-285.js or model-350.js
+let G = null; // the garage, from model.js
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const LAYERS = ["roof", "walls", "doors", "trims", "floor", "ramps", "steel", "ground"];
 const VIEWS = { v3d: [-0.62, -1, 0.42], front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0], top: [0, -0.0005, 1] };
 const FRAME_VIEW = ["v3d", "top", "front", "front", "front", "back", "v3d", "v3d", "v3d", "v3d"];
 const FRAME_3D = { 0: [0.75, -1, 0.5], 6: [1, -0.62, 0.45], 7: [0.6, -1, 0.7], 8: [0.8, -1, 0.35] };
-const HEIGHTS = ["285", "350"]; // height of the frame at the front, in cm
 const HOLES = { innerPost: "holes2", jointBeam: "holes2", edgeJoist: "holes1" };
 
 // ---------- state ----------
@@ -17,7 +16,6 @@ const S = {
   lang: hash.includes("el") ? 1 : hash.includes("en") ? 0 : store.get() === "el" ? 1 : store.get() === "en" ? 0 : /^el/.test(navigator.language) ? 1 : 0,
   mode: hash.includes("frame") ? "frame" : "garage",
   frame: Math.min(9, Math.max(0, Number(hash.find((h) => /^\d$/.test(h)) || 0))),
-  height: HEIGHTS.find((h) => hash.includes(h)) || "285", waiting: null,
   view: "v3d", hidden: new Set(), removed: new Set(), dims: { garage: false, frame: true }, row: null, picked: null,
 };
 const t = (key, vars = {}) => (TEXT[key] ? TEXT[key][S.lang] : key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
@@ -28,7 +26,7 @@ const valueOf = (d) => d.value ?? Math.round(Math.hypot(...d.a.map((v, i) => v -
 const pieceName = (p) => t("P_" + p.k);
 const cutKey = (p) => [p.k, p.sec, p.len, p.saw].join("|");
 const dimName = (k) => t(S.mode === "garage" && TEXT[k + "_g"] ? k + "_g" : TEXT[k + "_d"] ? k + "_d" : k);
-const frameNote = (kg) => t(TEXT[`N${S.frame}_${S.height}`] ? `N${S.frame}_${S.height}` : "N" + S.frame, { kg });
+const frameNote = (kg) => t("N" + S.frame, { kg });
 
 // ---------- 3D ----------
 let three = null;
@@ -294,24 +292,18 @@ function plateRows(parts) {
   return group(parts.filter((p) => p.sec && !p.len), cutKey).map((ps) => ({ key: cutKey(ps[0]), name: pieceName(ps[0]), cells: [sec(ps[0].sec), ps.length] }));
 }
 
-function heightPicker() {
-  const box = el("div", { className: "grid" });
-  for (const h of HEIGHTS) { const b = el("button", { type: "button", className: "pick" }, t("H" + h)); b.dataset.height = h; b.setAttribute("aria-pressed", h === S.height); b.addEventListener("click", () => setHeight(h)); box.append(b); }
-  return section(t("height"), box, ...(S.height === "350" ? [note(t("tallNote"), "under")] : []));
-}
-
 function panel() {
   const box = $("panel"), keep = box.scrollTop, kids = [];
   if (S.mode === "garage") {
     const list = LAYERS.map((l) => toggle(t("L_" + l), !S.hidden.has(l), (on) => { on ? S.hidden.delete(l) : S.hidden.add(l); S.picked = null; showPiece(); three?.update(); all.disabled = !S.hidden.size && !S.removed.size; }));
     const all = el("button", { type: "button", className: "all", disabled: !S.hidden.size && !S.removed.size }, t("showAll"));
     all.addEventListener("click", () => { S.hidden.clear(); S.removed.clear(); panel(); three?.update(); });
-    kids.push(heightPicker(), section(t("showHide"), ...list, all), section(t("measurements"), dimSwitch(), note(t("inMm")), dimTable("garage")), section("", note(t("help"))), note(t("draft"), "draft"));
+    kids.push(section(t("showHide"), ...list, all), section(t("measurements"), dimSwitch(), note(t("inMm")), dimTable("garage")), section("", note(t("help"))), note(t("draft"), "draft"));
   } else {
     const f = S.frame, mine = G.parts.filter((p) => (f ? p.f === f : p.f > 0 && p.f < 8));
     const picks = el("div", { className: "grid" });
     for (let i = 0; i < 10; i++) { const b = el("button", { type: "button", className: "pick" }, t("F" + i)); b.setAttribute("aria-pressed", i === f); b.dataset.frame = i; b.addEventListener("click", () => setFrame(i)); picks.append(b); }
-    kids.push(note(t("draft"), "draft"), heightPicker(), section(t("whichPart"), picks));
+    kids.push(note(t("draft"), "draft"), section(t("whichPart"), picks));
     const kg = Math.round(G.parts.filter((p) => p.f > 0 && p.f < 7).reduce((s, p) => s + (p.kg || 0), 0) / 10) * 10;
     kids.push(section(t("F" + f), note(frameNote(big(kg)))));
     if (f < 9) kids.push(section(t("measurements"), dimSwitch(), note(t("inMm")), dimTable(String(f))));
@@ -347,23 +339,12 @@ function selectRow(key) {
 }
 function setView(v) { S.view = v; viewBar(); three?.fit(); }
 function setFrame(i) { S.frame = i; S.row = S.picked = null; S.view = FRAME_VIEW[i]; $("panel").scrollTop = 0; all(); $("panel").querySelector(`[data-frame="${i}"]`).focus({ preventScroll: true }); }
-function load(h) {
-  const files = window.GARAGES ??= {};
-  if (files[h]) return Promise.resolve(files[h]);
-  return new Promise((done, fail) => {
-    const s = el("script", { src: `model-${h}.js` });
-    s.onload = () => done(files[h]); s.onerror = () => { s.remove(); fail(new Error("model-" + h)); };
-    document.head.append(s);
-  });
-}
-async function setHeight(h, focus = true) {
-  S.waiting = h; if (G) message(t("loading"));
-  let next;
-  try { next = await load(h); } catch { if (S.waiting === h) message(t("noModel"), () => setHeight(h, focus)); return; }
-  if (S.waiting !== h) return;
-  G = next; S.height = h; S.row = S.picked = null; S.removed.clear();
-  three?.setModel(); all();
-  if (focus) $("panel").querySelector(`[data-height="${h}"]`).focus({ preventScroll: true });
+function load() {
+  message(t("loading"));
+  const s = el("script", { src: "model.js" });
+  s.onload = () => { G = window.GARAGE; three?.setModel(); all(); };
+  s.onerror = () => { s.remove(); message(t("noModel"), load); };
+  document.head.append(s);
 }
 function message(text, retry) {
   const box = $("message"); box.hidden = !text; box.replaceChildren(text || "");
@@ -386,7 +367,7 @@ function all() {
   message(three || flat ? "" : t("no3d"));
   viewBar(); panel(); showPiece();
   if (three && !flat) { three.update(); three.fit(); }
-  try { history.replaceState(null, "", "#" + [S.mode, ...(S.mode === "frame" ? [S.frame] : []), S.height, S.lang ? "el" : "en"].join("/")); } catch { /* the address can be locked inside a frame */ }
+  try { history.replaceState(null, "", "#" + [S.mode, ...(S.mode === "frame" ? [S.frame] : []), S.lang ? "el" : "en"].join("/")); } catch { /* the address can be locked inside a frame */ }
 }
 
 for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => G && setMode(b.dataset.mode));
@@ -395,6 +376,5 @@ $("zoomIn").addEventListener("click", () => three?.zoom(1.25)); $("zoomOut").add
 S.view = S.mode === "frame" ? FRAME_VIEW[S.frame] : "v3d";
 try { three = start3d(); } catch (e) { console.warn("3D is not available:", e.message); }
 window.garagePage = { S, three, get G() { return G; } };
-message(t("loading"));
-setHeight(S.height, false);
+load();
 })();
