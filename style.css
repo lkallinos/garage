@@ -61,6 +61,7 @@ h2 { font-size: 17px; font-weight: 650; margin-bottom: 8px; }
 h3 { font-size: 15px; font-weight: 650; margin: 18px 0 2px; }
 .note { color: var(--soft); max-width: 62ch; }
 .note + .note { margin-top: 6px; }
+.next { margin-top: 8px; }
 .draft { background: var(--hover); border-radius: 6px; padding: 12px 14px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pick { min-height: 44px; padding: 8px 12px; text-align: left; border: 1px solid var(--line); border-radius: 6px; line-height: 1.25; display: flex; align-items: center; }

@@ -20,6 +20,7 @@ const S = {
 };
 const t = (key, vars = {}) => (TEXT[key] ? TEXT[key][S.lang] : key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 const num = (v) => String(v).replace(".", S.lang ? "," : ".");
+const cm = (mm) => num(Math.round(mm) / 10);
 const big = (v) => v.toLocaleString(S.lang ? "el-GR" : "en-GB");
 const sec = (s) => s.replaceAll("x", "×");
 const valueOf = (d) => d.value ?? Math.round(Math.hypot(...d.a.map((v, i) => v - d.b[i])));
@@ -172,7 +173,7 @@ function start3d() {
       for (const [style, w] of [[color("--on-mark"), 5], [color("--mark"), 2.5]]) { c.strokeStyle = style; c.lineWidth = w; c.beginPath(); c.arc(x, y, 8, 0, 7); c.stroke(); }
     }
     for (const { d, a, b } of lines) for (const k of [0.5, 0.36, 0.64, 0.22, 0.78])
-      if (label(num(valueOf(d)), a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, on(d) ? color("--mark") : color("--paper"), on(d) ? color("--on-mark") : color("--ink"))) break;
+      if (label(S.mode === "garage" ? num(Math.round(valueOf(d) / 10)) : cm(valueOf(d)), a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, on(d) ? color("--mark") : color("--paper"), on(d) ? color("--on-mark") : color("--ink"))) break;
     for (const d of dims) if ("cut" in d) { const [x, y] = px(d.a); const tag = width < 500 ? num(d.cut) + "°" : d.cut ? t("cut", { a: num(d.cut) }) : t("straight"); for (const dy of [0, -21, 21]) if (label(tag, x, y + dy, color("--mark"), color("--on-mark"))) break; }
   }
 
@@ -274,9 +275,10 @@ function table(heads, rows) {
 const group = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); } return [...m.values()]; };
 
 function dimTable(f) {
+  const show = f === "garage" ? (v) => num(Math.round(v / 10)) : cm;
   const rows = group((G.dims[f] || []).filter((d) => d.b), (d) => d.k).map((ds) => {
     const vals = ds.map(valueOf), same = vals.every((v) => v === vals[0]);
-    return { key: "dim|" + ds[0].k, name: dimName(ds[0].k), cells: [same ? num(vals[0]) : vals.map(num).join(", ")] };
+    return { key: "dim|" + ds[0].k, name: dimName(ds[0].k), cells: [same ? show(vals[0]) : vals.map(show).join(S.lang ? " / " : ", ")] };
   });
   return table([t("what"), t("size")], rows);
 }
@@ -284,8 +286,8 @@ function tubeRows(parts) {
   return group(parts.filter((p) => p.len), cutKey).sort((a, b) => b[0].len - a[0].len).map((ps) => {
     const p = ps[0], small = [sec(p.sec)], b = Number(p.sec.split("x")[0]);
     if (HOLES[p.k]) small.push(t(HOLES[p.k]));
-    if (p.saw) small.push(t("ruler", { a: num(Number((b * Math.tan(p.saw * Math.PI / 180)).toFixed(p.saw < 10 ? 1 : 0))), b }));
-    return { key: cutKey(p), name: pieceName(p), small, cells: [num(Math.round(p.len)), ps.length, num(p.saw) + "°"] };
+    if (p.saw) small.push(t("ruler", { a: cm(b * Math.tan(p.saw * Math.PI / 180)), b: cm(b) }));
+    return { key: cutKey(p), name: pieceName(p), small, cells: [cm(p.len), ps.length, num(p.saw) + "°"] };
   });
 }
 function plateRows(parts) {
@@ -298,7 +300,7 @@ function panel() {
     const list = LAYERS.map((l) => toggle(t("L_" + l), !S.hidden.has(l), (on) => { on ? S.hidden.delete(l) : S.hidden.add(l); S.picked = null; showPiece(); three?.update(); all.disabled = !S.hidden.size && !S.removed.size; }));
     const all = el("button", { type: "button", className: "all", disabled: !S.hidden.size && !S.removed.size }, t("showAll"));
     all.addEventListener("click", () => { S.hidden.clear(); S.removed.clear(); panel(); three?.update(); });
-    kids.push(section(t("showHide"), ...list, all), section(t("measurements"), dimSwitch(), note(t("inMm")), dimTable("garage")), section("", note(t("help"))), note(t("draft"), "draft"));
+    kids.push(section(t("showHide"), ...list, all), section(t("measurements"), dimSwitch(), note(t("inCm")), dimTable("garage")), section("", note(t("help"))), note(t("draft"), "draft"));
   } else {
     const f = S.frame, mine = G.parts.filter((p) => (f ? p.f === f : p.f > 0 && p.f < 8));
     const picks = el("div", { className: "grid" });
@@ -306,17 +308,17 @@ function panel() {
     kids.push(note(t("draft"), "draft"), section(t("whichPart"), picks));
     const kg = Math.round(G.parts.filter((p) => p.f > 0 && p.f < 7).reduce((s, p) => s + (p.kg || 0), 0) / 10) * 10;
     kids.push(section(t("F" + f), note(frameNote(big(kg)))));
-    if (f < 9) kids.push(section(t("measurements"), dimSwitch(), note(t("inMm")), dimTable(String(f))));
+    if (f < 9) kids.push(section(t("measurements"), dimSwitch(), note(t("inCm")), dimTable(String(f))));
     const tubes = mine.filter((p) => p.len);
     if (tubes.length) {
-      const s = section(t("cutList"), note(t("sawHelp"))), heads = [t("piece"), t("length"), t("count"), t("saw")];
+      const s = section(t("cutList"), note(t("tubeHelp")), note(t("sawHelp"), "next")), heads = [t("piece"), t("length"), t("count"), t("saw")];
       if (f) s.append(table(heads, tubeRows(tubes)));
       else for (const ps of group(tubes, (p) => p.sec)) s.append(el("h3", {}, t("totalOf", { s: sec(ps[0].sec), m: big(Math.ceil(ps.reduce((a, p) => a + p.len, 0) / 1000)) })), table(heads, tubeRows(ps)));
       kids.push(s);
     }
     const plates = f === 9 ? G.parts.filter((p) => p.sec && !p.len) : mine.filter((p) => p.sec && !p.len);
-    if (plates.length) kids.push(section(t("plateList"), table([t("piece"), t("size"), t("count")], plateRows(plates))));
-    if (f === 8) kids.push(section(t("boltList"), table([t("piece"), t("length"), t("count")], group(mine, (p) => p.k).map((ps) => ({ key: "m12|" + ps[0].k, name: pieceName(ps[0]), cells: [num(ps[0].m12), ps.length] })))));
+    if (plates.length) kids.push(section(t("plateList"), ...(f === 9 ? [] : [note(t("plateHelp"))]), table([t("piece"), t("size"), t("count")], plateRows(plates))));
+    if (f === 8) kids.push(section(t("boltList"), table([t("piece"), t("length"), t("count")], group(mine, (p) => p.k).map((ps) => ({ key: "m12|" + ps[0].k, name: pieceName(ps[0]), cells: [cm(ps[0].m12), ps.length] })))));
   }
   box.replaceChildren(...kids); box.scrollTop = keep;
 }
@@ -325,8 +327,8 @@ function panel() {
 function showPiece() {
   const box = $("piece"), p = G.parts.find((q) => q.n === S.picked);
   box.hidden = !p; if (!p) return;
-  const size = p.len ? `${sec(p.sec)}, ${t("length").toLowerCase()} ${num(Math.round(p.len))}` : p.sec ? sec(p.sec) : p.m12 ? "M12 × " + p.m12 : p.s.map(num).join(" × ");
-  box.replaceChildren(el("strong", {}, pieceName(p)), el("span", {}, size + (S.lang ? " χιλ." : " mm")));
+  const size = p.len ? `${sec(p.sec)}, ${t("length").toLowerCase()} ${cm(p.len)}` : p.sec ? sec(p.sec) : p.m12 ? `M12, ${t("length").toLowerCase()} ${cm(p.m12)}` : p.s.map(cm).join(" × ");
+  box.replaceChildren(el("strong", {}, pieceName(p)), el("span", {}, size + " " + t(p.sec && !p.len ? "mm" : "cm")));
   if (p.saw) box.append(el("span", {}, t("cut", { a: num(p.saw) })));
   if (S.mode === "garage") { const b = el("button", { type: "button" }, t("hidePiece")); b.addEventListener("click", () => { S.removed.add(p.n); S.picked = null; showPiece(); panel(); three.update(); $("model").focus({ preventScroll: true }); }); box.append(b); }
 }
